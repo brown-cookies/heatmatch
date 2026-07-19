@@ -1,0 +1,52 @@
+name: Lint
+
+on:
+    push:
+        branches: [main, master]
+    pull_request:
+        branches: [main, master]
+    workflow_dispatch:
+
+env:
+    NODE_VERSION: "20"
+    PNPM_VERSION: "9"
+
+concurrency:
+    group: lint-${{ github.ref }}
+    cancel-in-progress: true
+
+permissions:
+    contents: read
+
+jobs:
+    lint:
+        name: Lint
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v4
+
+            - name: Setup pnpm
+              uses: pnpm/action-setup@v4
+              with:
+                  version: ${{ env.PNPM_VERSION }}
+
+            - name: Setup Node
+              uses: actions/setup-node@v4
+              with:
+                  node-version: ${{ env.NODE_VERSION }}
+                  cache: pnpm
+
+            - name: Install dependencies
+              run: pnpm install --frozen-lockfile
+
+            - name: Run lint (per-package, skipped where no "lint" script exists)
+              run: pnpm -r --if-present run lint
+
+            - name: Check formatting (Prettier, if configured)
+              run: |
+                  if [ -f .prettierrc ] || [ -f .prettierrc.json ] || [ -f .prettierrc.js ] || grep -q '"prettier"' package.json 2>/dev/null; then
+                    npx --yes prettier --check . || exit 1
+                  else
+                    echo "No Prettier config found, skipping format check."
+                  fi

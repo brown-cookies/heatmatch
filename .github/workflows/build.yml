@@ -1,0 +1,61 @@
+name: Build
+
+on:
+    push:
+        branches: [main, master]
+    pull_request:
+        branches: [main, master]
+    workflow_dispatch:
+
+env:
+    NODE_VERSION: "20"
+    PNPM_VERSION: "9"
+
+concurrency:
+    group: build-${{ github.ref }}
+    cancel-in-progress: true
+
+permissions:
+    contents: read
+
+jobs:
+    build:
+        name: Typecheck & Build
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v4
+
+            - name: Setup pnpm
+              uses: pnpm/action-setup@v4
+              with:
+                  version: ${{ env.PNPM_VERSION }}
+
+            - name: Setup Node
+              uses: actions/setup-node@v4
+              with:
+                  node-version: ${{ env.NODE_VERSION }}
+                  cache: pnpm
+
+            - name: Install dependencies
+              run: pnpm install --frozen-lockfile
+
+            - name: Generate Prisma client
+              working-directory: apps/server
+              env:
+                  DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+              run: pnpm exec prisma generate
+
+            - name: Typecheck server
+              working-directory: apps/server
+              run: pnpm exec tsc --noEmit
+
+            - name: Build server
+              working-directory: apps/server
+              run: pnpm run build
+
+            - name: Build client (Next.js)
+              working-directory: apps/client
+              env:
+                  NEXT_PUBLIC_SOCKET_URL: http://localhost:3001
+              run: pnpm run build
